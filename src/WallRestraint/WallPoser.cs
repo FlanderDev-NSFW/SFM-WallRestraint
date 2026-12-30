@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using RestraintHub;
 using WallRestraint.Logic;
 using NVector3 = System.Numerics.Vector3;
 
@@ -117,17 +118,22 @@ namespace WallRestraint
         /// posed bones: height and sideways from the neck, the upper arms and the knees; the distance from the wall stays the
         /// layout's (the brackets must reach it).
         /// </summary>
-        public static void Follow(Animator anim, WallFrame f, PoseLayout o, float cuffOnArm)
+        /// <para>Fitted by FMF Pose (2.1, <paramref name="fit"/>): the collar sits <c>CollarAlong</c> up her neck, and each part
+        /// follows the middle of its limb (the bone plus the hole's offset) rather than the bone.</para>
+        public static void Follow(Animator anim, WallFrame f, PoseLayout o, float cuffOnArm, BodyFit fit = null)
         {
             NVector3 M(Vector3 world) => f.ToModel(WallPlacer.N(world));
             NVector3 Keep(NVector3 at, Vector3 world) { var m = M(world); return new NVector3(at.X, m.Y, m.Z); }
             Transform B(HumanBodyBones bone) => anim.GetBoneTransform(bone);
-            o.CollarAt = Keep(o.CollarAt, B(HumanBodyBones.Neck).position);
+            Vector3 neck = B(HumanBodyBones.Neck).position;
+            if (fit != null) neck = Vector3.Lerp(neck, B(HumanBodyBones.Head).position, fit.CollarAlong) + fit.Offset(Segment.Neck);
+            o.CollarAt = Keep(o.CollarAt, neck);
+            if (fit != null) cuffOnArm = fit.CuffOnArm;
             Vector3 ArmPoint(HumanBodyBones upper, HumanBodyBones lower) => Vector3.Lerp(B(upper).position, B(lower).position, cuffOnArm);
-            o.ArmAtL = Keep(o.ArmAtL, ArmPoint(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm));
-            o.ArmAtR = Keep(o.ArmAtR, ArmPoint(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm));
-            o.LegAtL = Keep(o.LegAtL, B(HumanBodyBones.LeftLowerLeg).position) + new NVector3(0, 0, o.TubeLift);
-            o.LegAtR = Keep(o.LegAtR, B(HumanBodyBones.RightLowerLeg).position) + new NVector3(0, 0, o.TubeLift);
+            o.ArmAtL = Keep(o.ArmAtL, ArmPoint(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm) + (fit?.Offset(Segment.UpperArmL) ?? Vector3.zero));
+            o.ArmAtR = Keep(o.ArmAtR, ArmPoint(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm) + (fit?.Offset(Segment.UpperArmR) ?? Vector3.zero));
+            o.LegAtL = Keep(o.LegAtL, B(HumanBodyBones.LeftLowerLeg).position + (fit?.Offset(Segment.ShinL) ?? Vector3.zero)) + new NVector3(0, 0, o.TubeLift);
+            o.LegAtR = Keep(o.LegAtR, B(HumanBodyBones.RightLowerLeg).position + (fit?.Offset(Segment.ShinR) ?? Vector3.zero)) + new NVector3(0, 0, o.TubeLift);
         }
 
         /// <summary>Turn <paramref name="bone"/> so that <paramref name="child"/> lies in the direction of <paramref name="target"/>.</summary>

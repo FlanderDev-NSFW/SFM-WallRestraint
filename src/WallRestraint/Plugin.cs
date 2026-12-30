@@ -27,7 +27,7 @@ namespace WallRestraint
         internal static Placeable Device;
         public static ConfigEntry<float> Reach, MetalShade, KneeHeight, StepCm, ThighLean, ArchBulge, TubeClearanceCm, ClearanceCm, KneeOutside, TubeLift;
         public static ConfigEntry<int> DebugDisable;
-        public static ConfigEntry<bool> UseFmf;
+        public static ConfigEntry<bool> UseFmf, FitOverClothes;
         public static ConfigEntry<string> RingLabel;
         public static ConfigEntry<float> AttemptSeconds, SuccessChance;
 
@@ -56,6 +56,9 @@ namespace WallRestraint
                 "Pose her with FMF Pose (FMF 1.1): from her rest pose, so the pose is the same whatever she was doing before, her hands " +
                 "turned clear of her legs, the floor and the wall. Off: the wall restraint's own poser (2.0). Applies the next time she is " +
                 "locked.");
+            FitOverClothes = Config.Bind("Model", "FitOverClothes", false,
+                "With FMF Pose: size the collar, arm cuffs and leg tubes over what she wears there (a coat's collar and sleeves) instead " +
+                "of her skin. Applies the next time she is put on the wall.");
             DebugDisable = Config.Bind("Debug", "Disable", 0, "Bit mask for tests: 1 = do not pose the body; 2 = aim with the LateUpdate bone lengths (not the drawn ones).");
             KneeOutside = Config.Bind("Pose", "KneeOutside", 1.3f, new ConfigDescription(
                 "How far her knee joint is outside the leg tube's mouth, in knee radii (more = the tube sits further down the shin, " +

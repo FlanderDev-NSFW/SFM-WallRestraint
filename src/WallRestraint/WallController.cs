@@ -25,6 +25,8 @@ namespace WallRestraint
         internal static WallModel Model;
         internal static WallController Instance;
         private WallRig _rig;
+        private WallRig _emptyWaits;
+        private BodyFit _fit; // this lock's sizes from FMF Pose's measurements (null: the estimates) // a placed, empty restraint shown until FMF shows the fitted one (she moves into it)
         private WallPlacer.Spot _spot;
 
         public WallController(IntPtr pointer) : base(pointer) { }
@@ -147,8 +149,17 @@ namespace WallRestraint
                 var s = f.ToModel(WallPlacer.N(ua.position));
                 float upper = Vector3.Distance(ua.position, la.position), fore = Vector3.Distance(la.position, hd.position);
                 float along = Math.Max(1e-3f, _params.CuffOnArm * upper);
-                float lean = Math.Max(-0.95f, Math.Min(0.95f, ((side == 0 ? _layout.ArmAtL : _layout.ArmAtR).X - s.X) / along));
-                var dir = new System.Numerics.Vector3(lean, 0f, -(float)Math.Sqrt(1f - lean * lean));
+                // the cuff holds the arm's middle (FMF's measured hole), not its bone: the bone passes beside the cuff's centre
+                float offX = 0f;
+                if (_fit != null)
+                {
+                    var off = _fit.Offset(side == 0 ? Segment.UpperArmL : Segment.UpperArmR);
+                    offX = f.ToModel(WallPlacer.N(ua.position + off)).X - s.X;
+                }
+                float lean = Math.Max(-0.95f, Math.Min(0.95f, ((side == 0 ? _layout.ArmAtL : _layout.ArmAtR).X - offX - s.X) / along));
+                // spread out from the wall's middle as the layout did, to clear the back rest (model y < 0 = her left)
+                float spread = Math.Min(0.6f, _layout.ArmSpread / Math.Max(1e-3f, _params.CuffOnArm * _body.UpperArm)) * (side == 0 ? -1f : 1f);
+                var dir = new System.Numerics.Vector3(lean, spread, -(float)Math.Sqrt(Math.Max(0.05f, 1f - lean * lean - spread * spread)));
                 var elbow = s + dir * upper;
                 var hand = elbow - new System.Numerics.Vector3(0f, 0f, fore);
                 var g = r.Goal(side == 0 ? RestraintHub.Limb.ArmL : RestraintHub.Limb.ArmR);
@@ -157,6 +168,14 @@ namespace WallRestraint
                 g.BendFreedomDeg = 0f; // the cuff holds the upper arm
                 g.End = LimbEnd.Keep;
             }
+        }
+
+        /// <summary>The layout with the collar where <paramref name="fit"/> lifted it up her neck (her neck is upright on the wall).</summary>
+        [HideFromIl2Cpp]
+        private static PoseLayout Lift(PoseLayout o, BodyFit fit)
+        {
+            if (fit != null && fit.CollarAlong > 0f) o.CollarAt += new System.Numerics.Vector3(0f, 0f, fit.CollarAlong * Hub.Body.Length(Segment.Neck));
+            return o;
         }
 
         /// <summary>The wall restraint's own poser (2.0) or FMF Pose (2.1, <see cref="Plugin.UseFmf"/>).</summary>
@@ -313,7 +332,7 @@ namespace WallRestraint
                     {
                         if (!_fmf) WallPoser.RecordDrawn(anim);
                         // while FMF eases her onto the wall the restraints wait where the layout put them
-                        if (!_fmf || (_pose.Report?.Blend ?? 1f) >= 1f) WallPoser.Follow(anim, _spot.Frame, _layout, PoseParams.Default.CuffOnArm);
+                        if (!_fmf || (_pose.Report?.Blend ?? 1f) >= 1f) WallPoser.Follow(anim, _spot.Frame, _layout, PoseParams.Default.CuffOnArm, _fmf ? _fit : null);
                         _rig.Place(_spot.Frame, _layout);
                     }
                 }
@@ -397,6 +416,7 @@ namespace WallRestraint
                 if (!WallPoser.Measure(anim, out BodyDims body, out string problem, MeasureAt)) return "refused: " + problem;
                 // Height: as high as the wall allows up to the preferred knee height (config, in shin lengths), down to kneeling.
                 var prm = Params();
+                var fit = UsingFmf ? BodyFit.Make(Model, ref body, ref prm) : null;
                 float kneeMin = WallPose.MinKneeHeight(Model, body, prm);
                 float kneeMax = Math.Max(kneeMin, MaxKneeShins * body.Shin);
                 float preferred = Math.Min(Math.Max(Plugin.KneeHeight.Value * body.Shin, kneeMin), kneeMax);
@@ -405,13 +425,13 @@ namespace WallRestraint
                                       : WallPlacer.Find(player, WallPose.Span(Model, body, prm), kneeMin, kneeMax, preferred, Plugin.Reach.Value, force);
                 c._spot = spot;
                 prm.KneeHeight = spot.Knee;
-                var layout = WallPose.Layout(Model, body, prm);
+                var layout = Lift(WallPose.Layout(Model, body, prm), fit);
                 if (layout.Problem != null && !force) return "refused: " + layout.Problem;
                 string text = Describe(spot) + "; body spine " + F(body.Spine) + " thigh " + F(body.Thigh) + " shin " + F(body.Shin)
                               + " upper arm " + F(body.UpperArm) + "; knees at " + F(layout.KneeR.Z) + " m (preferred " + F(preferred) + ", wall allows "
                               + F(spot.KneeLow) + ".." + F(spot.KneeHigh) + ", kneeling " + F(kneeMin) + "), neck at " + F(layout.Neck.Z)
                               + " m; scales collar " + F(layout.CollarScale) + " rest " + F(layout.ArchScale) + " arm " + F(layout.ArmScale) + " leg " + F(layout.LegScale)
-                              + (layout.Problem == null ? "" : "; layout problem: " + layout.Problem);
+                              + (layout.Problem == null ? "" : "; layout problem: " + layout.Problem) + (fit == null ? "" : "; " + fit.Text);
                 Plugin.Logger.LogInfo("[SFM-ACCEPT] " + (check ? "check: " : "lock: ") + text + (spot.Map == null ? "" : Environment.NewLine + spot.Map));
                 if (!spot.Ok) return text;
                 if (check) return "ok";
@@ -421,12 +441,18 @@ namespace WallRestraint
                     c._rig.Build(anim.gameObject.layer);
                 }
                 c._layout = layout;
+                c._fit = fit;
                 c._body = body;
                 c._params = prm;
                 c._rig.Place(spot.Frame, layout);
                 c._rig.SetVisible(true);
                 c._inPlaced = at;
-                if (at != null && c._placed.TryGetValue(at, out var empty)) empty.SetVisible(false); // the fitted rig takes its place
+                if (at != null && c._placed.TryGetValue(at, out var empty))
+                {
+                    // the fitted rig takes its place - with FMF Pose once she is in the pose (she moves into the empty one)
+                    if (UsingFmf) c._emptyWaits = empty;
+                    else empty.SetVisible(false);
+                }
                 // Her root stands on the floor under her hips, facing out of the wall (the camera and the game follow it).
                 c._rootAt = WallPlacer.U(spot.Frame.Point(new System.Numerics.Vector3(layout.Hips.X + 0.1f, 0f, 0f)));
                 c._rootRot = Quaternion.LookRotation(WallPlacer.U(spot.Frame.Normal), Vector3.up);
@@ -484,6 +510,7 @@ namespace WallRestraint
             WallPoser.ForgetDrawn();
             c.Machine.Reset();
             c._rig?.SetVisible(false);
+            c._emptyWaits = null;
             if (c._inPlaced != null && c._placed.TryGetValue(c._inPlaced, out var empty)) empty.SetVisible(true);
             c._inPlaced = null;
             Plugin.Logger.LogInfo("[SFM-ACCEPT] release: unlocked");
@@ -632,7 +659,7 @@ namespace WallRestraint
             string blocked = player == null ? null : WallPlacer.InTheWay(_spot.Frame, (span.HalfWidth, want + span.Below, want + span.Above), _spot.ColliderPtr, player.transform);
             if (blocked != null) return "Something is in the way (" + blocked + ").";
             _params.KneeHeight = want;
-            _layout = WallPose.Layout(Model, _body, _params);
+            _layout = Lift(WallPose.Layout(Model, _body, _params), _fit);
             _rig.Place(_spot.Frame, _layout);
             if (fromKeys) Plugin.KneeHeight.Value = want / _body.Shin; // remembered (saved to the config) for the next time
             Plugin.Logger.LogInfo("[SFM-ACCEPT] height: knees at " + F(want) + " m (" + F(want / _body.Shin) + " shins; wall allows " + F(_spot.KneeLow) + ".." + F(_spot.KneeHigh) + ")"
@@ -652,6 +679,7 @@ namespace WallRestraint
                     return;
                 }
                 player.transform.SetPositionAndRotation(_rootAt, _rootRot);
+                if (_emptyWaits != null && (!_fmf || (_pose.Report != null && _pose.Report.ModelShown))) { _emptyWaits.SetVisible(false); _emptyWaits = null; }
                 if (_fmf) return; // FMF Pose holds her (PoseUpdate)
                 if ((Plugin.DebugDisable.Value & 1) == 0)
                 {

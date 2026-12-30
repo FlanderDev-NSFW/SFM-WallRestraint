@@ -47,6 +47,26 @@ namespace WallRestraint.Logic
         public LegAnchor[] Legs = new LegAnchor[2];
         public List<ModelPart> Parts = new List<ModelPart>();
 
+        /// <summary>The collar ring's half height and outer radius (model metres): the collar's vertices within twice its hole's
+        /// radius of its centre, sideways (the bracket to the wall reaches farther).</summary>
+        public (float HalfHeight, float Outer) CollarRing()
+        {
+            float half = 0f, outer = CollarInnerRadius;
+            float reach = 2f * CollarInnerRadius;
+            foreach (var p in Parts)
+            {
+                if (p.Kind != PartKind.Collar) continue;
+                foreach (var v in p.Positions)
+                {
+                    float d = new Vector2(v.X - CollarCenter.X, v.Y - CollarCenter.Y).Length();
+                    if (d > reach) continue;
+                    half = Math.Max(half, Math.Abs(v.Z - CollarCenter.Z));
+                    outer = Math.Max(outer, d);
+                }
+            }
+            return (half > 0f ? half : 0.02f, outer);
+        }
+
         public static WallModel Read(Stream stream)
         {
             using var r = new BinaryReader(stream);

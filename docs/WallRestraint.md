@@ -35,8 +35,8 @@ just enough to pass through its cuff's middle, the forearm hanging down - all `B
 floor and the wall planes; only the hands turn (`MaxSwivelDeg = 0`). The cuffs still follow the posed bones in `onPreCull`, once FMF has eased her onto the wall (`Report.Blend` = 1; before, they
 wait where the layout put them).
 
-**Status 2.1.0:** usable, L3 (see Verification); FMF Pose's arm cuffs sit a little deeper than the 2.0 poser's (Known limits);
-the 2.0 poser is kept behind `Pose.UseFmf`.
+**Status 2.1.0:** usable, L3 (see Verification); with FMF Pose the collar, cuffs and tubes are fitted to her measured body (no
+part into her skin) and appear once she is in the pose; the 2.0 poser is kept behind `Pose.UseFmf`.
 
 **Status 2.0.0:** usable. Face a flat wall (within `Reach`), place **Wall Restraint** from the hub's panel (`U`, Placeables), walk
 to it and press **F**; hold **F** to struggle free (`Unlock.SuccessChance`, default: the first attempt). Refusals are shown in the game's message bar ("Can't use the wall restraint here: ..."). Being restrained is not saved:
@@ -142,14 +142,33 @@ and fences work now: a 1.64 m concrete fence takes her with the knees at 0.8 m.
   Screenshots from the side and three-quarter front: the same pose; FMF's head faces out of the wall, the 2.0 poser kept the
   animation's head turn.
 
+### Fitted to her measured body (2026-12-30, L3)
+With FMF Pose (`Pose.UseFmf`) and her body measured, the lock sizes the restraints from FMF's measurements instead of ratios of
+her bone lengths (`BodyFit.Make`; `Model.FitOverClothes`, default false = her skin):
+- **Collar:** lifted up her neck until its lower edge clears her shoulders (`Hub.Body.Free`; 0.27 of the neck), its hole the
+  smallest round hole over the neck it covers there (`Hub.Body.Hole`) plus room for the tipped head (0.33 of the lift). It
+  follows a point that far up her neck (`WallPoser.Follow` with the fit).
+- **Arm cuffs:** the hole over the cuff's height at `CuffOnArm` (0.8). Only the ring widens: the cuff keeps the height it has
+  for the estimated arm (scaled evenly, a ring twice as wide was twice as tall and reached her forearm and chest). The layout
+  widens the ring for the arm's lean (an upright ring around a leaning arm: radius / cos + half height x tan) and spreads the
+  arms out at the cuffs until their inner side clears the back rest's frame (`PoseLayout.ArmSpread`, 3.0 cm here; the arm goals
+  follow it). Each cuff follows the middle of the arm (the hole's offset from the bone), not the bone.
+- **Leg tubes:** the hole over the shin from the tube's mouth inwards (`BodyDims.ShinRadius`, 6.0 cm), following the shin's
+  middle (`TubeLift` 0 then).
+Lock line: "fit: measured by FMF Pose (skin): collar 0.271 up her neck (her shoulders up to 0.093), holes neck 4.3 upper arm 3.8
+shin 6.0 cm (estimates neck 2.3 arm 1.8 knee 5.5)". `pose clip '^WallRestraint'` (default body, Apartment wall 'Cube (2)'):
+every part 0 vertices under her skin (collar, arm cuffs, back rest, leg tubes; before: collar 2.0, arm cuffs 2.6, back rest
+1.2 with the first wide cuffs); her left hand 0.2 cm against her left shin. ("Of hers inside it ... 3.0 cm" on the tubes is the
+probe's 3 cm reach: her shin is inside the tube by design.) Tried and dropped: the cuff higher up the arm (0.45-0.66: the wider
+ring meets her chest, 1.5-2.9 cm). The restraint appears once she is in the pose (FMF `ShowModelWhenPosed`); a placed, empty
+one stays visible until then.
+
 ## Panel and lock code
 The panel, the placed restraints and the + / - and F routing are RestraintHub's (2.0); UI helpers (`SfmKit.Game.GameUi`) and the
 lock rules (`SfmKit.Pure.LockMachine`) are shared in `src/SfmKit`.
 
 ## Known limits / next
-- FMF Pose (2.1): the arm cuffs go 2.6 cm into her upper arms against 1.7-1.9 with the 2.0 poser (the cuffs stay upright and
-  their size is the 7.5 % estimate; FMF measures her arms - fitting the cuff to `Hub.Body.Radius` is the next step).
-- Limb radii are estimates (7-15 % of bone lengths; the neck's ratio checked against the Yoke's neck ring on the same body). Measuring them from a bake while she stands failed (other leg, torso and hair
+- Without FMF Pose (`Pose.UseFmf = false`) the limb radii are estimates (7-15 % of bone lengths; the neck's ratio checked against the Yoke's neck ring on the same body). Measuring them from a bake while she stands failed (other leg, torso and hair
   in the cuts); measuring in the held pose (limbs apart) is the next try - `SfmKit.Pure.LimbGirth` is ready for it.
 - Through glass walls the shins and feet behind the wall are visible (nothing hides them).
 - The body inset (`BodyCamera`) draws only her, so the shins and feet inside the wall show there.

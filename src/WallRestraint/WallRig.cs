@@ -123,17 +123,17 @@ namespace WallRestraint
             var rot = new Quaternion(q.X, q.Y, q.Z, q.W);
             Set(PartKind.Collar, 2, frame, rot, layout.CollarAt, layout.CollarScale);
             Set(PartKind.Arch, 2, frame, rot, layout.ArchAt, layout.ArchScale);
-            Set(PartKind.ArmCuff, 0, frame, rot, layout.ArmAtL, layout.ArmScale);
-            Set(PartKind.ArmCuff, 1, frame, rot, layout.ArmAtR, layout.ArmScale);
+            Set(PartKind.ArmCuff, 0, frame, rot, layout.ArmAtL, layout.ArmScale, layout.ArmHeightScale);
+            Set(PartKind.ArmCuff, 1, frame, rot, layout.ArmAtR, layout.ArmScale, layout.ArmHeightScale);
             Set(PartKind.LegTube, 0, frame, rot, layout.LegAtL, layout.LegScale);
             Set(PartKind.LegTube, 1, frame, rot, layout.LegAtR, layout.LegScale);
         }
 
-        private void Set(PartKind kind, int side, WallFrame frame, Quaternion rot, NVector3 at, float scale)
+        private void Set(PartKind kind, int side, WallFrame frame, Quaternion rot, NVector3 at, float scale, float up = 0f)
         {
             if (!_groups.TryGetValue((kind, side), out Transform t)) return;
             t.SetPositionAndRotation(WallPlacer.U(frame.Point(at)), rot);
-            t.localScale = Vector3.one * scale;
+            t.localScale = new Vector3(scale, scale, up > 0f ? up : scale); // model z = up the wall
         }
 
         public void SetVisible(bool visible)

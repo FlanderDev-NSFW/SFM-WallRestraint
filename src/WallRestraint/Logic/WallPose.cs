@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace WallRestraint.Logic
@@ -16,6 +17,7 @@ namespace WallRestraint.Logic
         public float BackDepth;    // chest bone -> skin of the back
         public float NeckRadius, ArmRadius, KneeRadius;
         public float ShinRadius;   // the shin where the leg tube closes (0 = not measured: the knee radius is used)
+        public float ArmHeight;    // the arm cuffs' height (0 = scaled with their ring)
     }
 
     /// <summary>Tunable shape of the pose (config).</summary>
@@ -48,6 +50,8 @@ namespace WallRestraint.Logic
         public Vector3 CollarAt; public float CollarScale;
         public Vector3 ArchAt; public float ArchScale;  // the rest's base on the wall, middle height
         public Vector3 ArmAtR, ArmAtL; public float ArmScale;
+        public float ArmHeightScale;
+        public float ArmSpread;        // how far the arms were spread out at the cuffs to clear the back rest (m)   // the cuffs' scale up the wall (= ArmScale unless a measured fit widened only the ring)
         public Vector3 LegAtR, LegAtL; public float LegScale;
         public float TubeLift;                 // m above the shin bone (see PoseParams.TubeLift)
         public string Problem;                 // null when everything fits
@@ -67,6 +71,7 @@ namespace WallRestraint.Logic
             // Restraint scales from the limbs.
             o.CollarScale = (b.NeckRadius + p.Clearance) / m.CollarInnerRadius;
             o.ArmScale = (b.ArmRadius + p.Clearance) / m.Arms[0].InnerRadius;
+            o.ArmHeightScale = b.ArmHeight > 0f ? b.ArmHeight / (m.Arms[0].Top - m.Arms[0].Bottom) : o.ArmScale;
             o.LegScale = LegScale(m, b, p);
 
             // Legs: the tubes stand out of the wall as modelled (scaled); the knees just outside their mouths, the shins level
@@ -112,16 +117,36 @@ namespace WallRestraint.Logic
             // cuff's ring sits on its bracket (model distance from the wall, scaled).
             o.ShoulderR = o.Neck + new Vector3(0, b.ShoulderHalf, -b.ShoulderDrop);
             o.ShoulderL = o.Neck + new Vector3(0, -b.ShoulderHalf, -b.ShoulderDrop);
-            float cuffX = m.Arms[0].Center.X * o.ArmScale;
+            // Measured arms (b.ArmHeight > 0, FMF Pose): the upright ring holds a leaning arm, so its hole is the arm's slanted
+            // cut plus the arm's drift over the cuff's half height; and the arms spread out until their inner side clears the
+            // back rest's frame (a measured arm is thicker than the estimate the rest was laid out for).
             float along = p.CuffOnArm * b.UpperArm;
-            float ax = cuffX - o.ShoulderR.X;
-            float az2 = along * along - ax * ax;
-            if (az2 <= 0) { o.Problem = "the arms cannot reach the arm cuffs"; az2 = 1e-4f; }
-            Vector3 armDir = Vector3.Normalize(new Vector3(ax, 0, -(float)Math.Sqrt(az2)));
+            Vector3 armDir = default;
+            float spread = 0f;
+            var arch = b.ArmHeight > 0f ? ArchPoints(m, o) : null;
+            for (int round = 0; round < (b.ArmHeight > 0f ? 4 : 1); round++)
+            {
+                float cuffX = m.Arms[0].Center.X * o.ArmScale;
+                float ax = cuffX - o.ShoulderR.X;
+                spread = 0f;
+                for (int k = 0; ; k++)
+                {
+                    float az2 = along * along - ax * ax - spread * spread;
+                    if (az2 <= 0) { o.Problem = "the arms cannot reach the arm cuffs"; az2 = 1e-4f; }
+                    armDir = Vector3.Normalize(new Vector3(ax, spread, -(float)Math.Sqrt(az2)));
+                    if (arch == null || k >= 16 || ArmClears(arch, o.ShoulderR, o.ShoulderR + armDir * b.UpperArm, b.ArmRadius + p.Clearance)) break;
+                    spread += 0.005f;
+                }
+                if (b.ArmHeight <= 0f) break;
+                float cos = Math.Max(0.5f, Math.Abs(armDir.Z)), tan = (float)Math.Sqrt(1f - cos * cos) / cos;
+                o.ArmScale = (b.ArmRadius / cos + b.ArmHeight / 2f * tan + p.Clearance) / m.Arms[0].InnerRadius;
+            }
+            var mirror = new Vector3(armDir.X, -armDir.Y, armDir.Z);
             o.ArmAtR = o.ShoulderR + armDir * along;
-            o.ArmAtL = o.ShoulderL + armDir * along;
+            o.ArmAtL = o.ShoulderL + mirror * along;
             o.ElbowR = o.ShoulderR + armDir * b.UpperArm;
-            o.ElbowL = o.ShoulderL + armDir * b.UpperArm;
+            o.ElbowL = o.ShoulderL + mirror * b.UpperArm;
+            o.ArmSpread = spread;
             // Forearms hang straight down.
             o.HandR = o.ElbowR - new Vector3(0, 0, b.Forearm);
             o.HandL = o.ElbowL - new Vector3(0, 0, b.Forearm);
@@ -130,6 +155,30 @@ namespace WallRestraint.Logic
             o.LegAtR = new Vector3(mouthX, ky, kz + o.TubeLift);
             o.LegAtL = new Vector3(mouthX, -ky, kz + o.TubeLift);
             return o;
+        }
+
+        /// <summary>The back rest's vertices where the layout puts them (y &gt; 0 half: the right arm's side).</summary>
+        private static List<Vector3> ArchPoints(WallModel m, PoseLayout o)
+        {
+            var anchor = new Vector3(0, 0, (m.ArchBottom + m.ArchTop) / 2f);
+            var pts = new List<Vector3>();
+            foreach (var part in m.Parts)
+                if (part.Kind == PartKind.Arch)
+                    foreach (var v in part.Positions)
+                        pts.Add(o.ArchAt + (new Vector3(v.X, Math.Abs(v.Y), v.Z) - anchor) * o.ArchScale);
+            return pts;
+        }
+
+        private static bool ArmClears(List<Vector3> pts, Vector3 a, Vector3 e, float r)
+        {
+            Vector3 d = e - a;
+            float len2 = d.LengthSquared();
+            foreach (var w in pts)
+            {
+                float t = len2 < 1e-9f ? 0f : Math.Min(1f, Math.Max(0.15f, Vector3.Dot(w - a, d) / len2)); // not at her shoulder joint
+                if (Vector3.DistanceSquared(w, a + d * t) < r * r) return false;
+            }
+            return true;
         }
 
         public static float LegScale(WallModel m, in BodyDims b, in PoseParams p) =>

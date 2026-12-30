@@ -34,7 +34,8 @@ Missions (Custom Missions v2) can put it on (at the wall in front of her) and lo
 |---|---|---|
 | Placement.Reach | 1.2 | how far in front of her a wall may be (m) |
 | Pose.KneeHeight | 2.4 | preferred height (`+` / `-` store theirs here) |
-| Pose.UseFmf | true | pose her with FMF Pose: the same pose whatever she was doing before, hands kept off the wall and floor; off = the 2.0 poser |
+| Pose.UseFmf | true | pose her with FMF Pose: the same pose whatever she was doing before, hands kept off the wall and floor, collar, cuffs and tubes sized to her measured body, the restraint shown once she is in it; off = the 2.0 poser |
+| Model.FitOverClothes | false | with FMF Pose: size the collar, cuffs and tubes over what she wears there instead of her skin |
 | Unlock.SuccessChance | 1 | chance that struggling frees her (1 = first try) |
 
 ## Good to know
