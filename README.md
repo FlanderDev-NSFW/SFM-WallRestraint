@@ -1,4 +1,4 @@
-# WallRestraint 2.0.1
+# WallRestraint 2.1.0
 
 Wall restraints for **Secret Flasher Manaka**: she is locked against a wall, lifted off the floor. A collar holds her neck,
 a rest arches her back, cuffs hold her upper arms, and her shins go into tubes in the wall.
@@ -8,7 +8,7 @@ Model: ["Display Model - Wall Restraint"](https://smutba.se/project/0c0e09e3-921
 ## Requirements
 - Secret Flasher Manaka (tested with v1.1.3)
 - BepInEx 6 for IL2CPP (tested with build 738)
-- **RestraintHub 2.0.0** or newer (2.x)
+- **RestraintHub 2.8.0** or newer (2.x) - comes with **FMF 1.1**, whose FMF Pose holds her on the wall
 
 ## Install
 Extract the zip into the game folder (the folder with `SecretFlasherManaka.exe`). You get `BepInEx/plugins/WallRestraint/`.
@@ -34,6 +34,7 @@ Missions (Custom Missions v2) can put it on (at the wall in front of her) and lo
 |---|---|---|
 | Placement.Reach | 1.2 | how far in front of her a wall may be (m) |
 | Pose.KneeHeight | 2.4 | preferred height (`+` / `-` store theirs here) |
+| Pose.UseFmf | true | pose her with FMF Pose: the same pose whatever she was doing before, hands kept off the wall and floor; off = the 2.0 poser |
 | Unlock.SuccessChance | 1 | chance that struggling frees her (1 = first try) |
 
 ## Good to know

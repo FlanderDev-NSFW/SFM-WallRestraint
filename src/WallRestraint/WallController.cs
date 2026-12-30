@@ -114,6 +114,92 @@ namespace WallRestraint
         private void Awake()
         {
             Instance = this;
+            _pose = new PoseRequest("WallRestraint")
+            {
+                Priority = 10, Reference = PoseReference.Rest, Collide = true, MaxSwivelDeg = 0f,
+                Update = PoseUpdate, UpdateArms = PoseArms, Model = () => _rig?.Root,
+            };
+        }
+
+        // --- FMF Pose (2.1): FMF holds her in the layout from her rest pose, hands kept clear -----------------------------------
+
+        private PoseRequest _pose;
+        private bool _fmf; // this lock is posed by FMF Pose (Plugin.UseFmf when it was locked)
+
+        /// <summary>
+        /// FMF Pose, after her torso is solved: each upper arm from where her shoulder really is, straight down beside her and
+        /// leaning out of the wall just enough to pass through the middle of its cuff (as the layout does from the shoulder it
+        /// estimated), the forearm hanging down from the elbow.
+        /// </summary>
+        [HideFromIl2Cpp]
+        private void PoseArms(PoseRequest r)
+        {
+            var anim = PlayerController.Instance?.Pca?.Animator;
+            if (!_locked || _layout == null || anim == null) return;
+            var f = _spot.Frame;
+            Vector3 W(System.Numerics.Vector3 p) => WallPlacer.U(f.Point(p));
+            for (int side = 0; side < 2; side++)
+            {
+                var ua = anim.GetBoneTransform(side == 0 ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm);
+                var la = anim.GetBoneTransform(side == 0 ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
+                var hd = anim.GetBoneTransform(side == 0 ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+                if (ua == null || la == null || hd == null) continue;
+                var s = f.ToModel(WallPlacer.N(ua.position));
+                float upper = Vector3.Distance(ua.position, la.position), fore = Vector3.Distance(la.position, hd.position);
+                float along = Math.Max(1e-3f, _params.CuffOnArm * upper);
+                float lean = Math.Max(-0.95f, Math.Min(0.95f, ((side == 0 ? _layout.ArmAtL : _layout.ArmAtR).X - s.X) / along));
+                var dir = new System.Numerics.Vector3(lean, 0f, -(float)Math.Sqrt(1f - lean * lean));
+                var elbow = s + dir * upper;
+                var hand = elbow - new System.Numerics.Vector3(0f, 0f, fore);
+                var g = r.Goal(side == 0 ? RestraintHub.Limb.ArmL : RestraintHub.Limb.ArmR);
+                g.Point(W(hand));
+                g.Bend = W(elbow) - (W(s) + W(hand)) / 2f;
+                g.BendFreedomDeg = 0f; // the cuff holds the upper arm
+                g.End = LimbEnd.Keep;
+            }
+        }
+
+        /// <summary>The wall restraint's own poser (2.0) or FMF Pose (2.1, <see cref="Plugin.UseFmf"/>).</summary>
+        internal static bool UsingFmf => Plugin.UseFmf.Value;
+
+        /// <summary>Where a bone is for measuring her: with FMF Pose where her rest pose puts it, else where it is now.</summary>
+        private static Func<Transform, Vector3> MeasureAt => UsingFmf && Hub.Body.HasRest ? Hub.Body.RestPoint : (Func<Transform, Vector3>)null;
+
+        /// <summary>FMF Pose, every frame before the solve: her root, her torso (the chest pushed out by ArchBulge, the head up the
+        /// spine tipped out of the wall), her shins into the tubes (<see cref="PoseArms"/> the arms); the floor and the wall as
+        /// obstacles for her hands.</summary>
+        [HideFromIl2Cpp]
+        private void PoseUpdate(PoseRequest r)
+        {
+            var player = PlayerController.Instance;
+            if (!_locked || _layout == null || player == null || player.Pointer != _lockedPlayer || player.Pca?.Animator == null) return;
+            player.transform.SetPositionAndRotation(_rootAt, _rootRot);
+            var f = _spot.Frame;
+            Vector3 W(System.Numerics.Vector3 p) => WallPlacer.U(f.Point(p));
+            var o = _layout;
+            var anim = player.Pca.Animator;
+            var chestAt = o.Hips + (o.Neck - o.Hips) * 0.55f + new System.Numerics.Vector3(Plugin.ArchBulge.Value, 0, 0);
+            var neckT = anim.GetBoneTransform(HumanBodyBones.Neck);
+            var headT = anim.GetBoneTransform(HumanBodyBones.Head);
+            float neckLen = neckT != null && headT != null ? Vector3.Distance(neckT.position, headT.position) : 0.06f;
+            Vector3 up = (W(o.Neck) - W(chestAt)).normalized;
+            Vector3 head = W(o.Neck) + (up + WallPlacer.U(f.Normal) * 0.35f).normalized * neckLen;
+            r.Torso.Set(W(o.Hips), W(o.ThighR) - W(o.ThighL), W(chestAt), W(o.Neck), head);
+            r.Torso.HipsUp = W(o.Neck) - W(o.Hips);
+            void Limb(RestraintHub.Limb limb, System.Numerics.Vector3 root, System.Numerics.Vector3 mid, System.Numerics.Vector3 end, bool collide)
+            {
+                var g = r.Goal(limb);
+                g.Point(W(end));
+                g.Bend = W(mid) - (W(root) + W(end)) / 2f;
+                g.BendFreedomDeg = 0f; // the knees sit at the tubes' mouths
+                g.End = LimbEnd.Keep;
+                g.Collide = collide;
+            }
+            Limb(RestraintHub.Limb.LegL, o.ThighL, o.KneeL, o.FootL, false); // the feet are inside the wall's tubes
+            Limb(RestraintHub.Limb.LegR, o.ThighR, o.KneeR, o.FootR, false);
+            r.Obstacles.Clear();
+            r.Obstacles.Plane(W(System.Numerics.Vector3.Zero), Vector3.up);
+            r.Obstacles.Plane(W(System.Numerics.Vector3.Zero), WallPlacer.U(f.Normal));
         }
 
         private void Update()
@@ -225,7 +311,7 @@ namespace WallRestraint
                     var anim = PlayerController.Instance?.Pca?.Animator;
                     if (anim != null && (Plugin.DebugDisable.Value & 1) == 0)
                     {
-                        WallPoser.RecordDrawn(anim);
+                        if (!_fmf) WallPoser.RecordDrawn(anim);
                         WallPoser.Follow(anim, _spot.Frame, _layout, PoseParams.Default.CuffOnArm);
                         _rig.Place(_spot.Frame, _layout);
                     }
@@ -307,7 +393,7 @@ namespace WallRestraint
                 if (c == null || player == null || player.Pca == null || player.Pca.Animator == null) return "not in game";
                 if (c._locked && !check) Release();
                 var anim = player.Pca.Animator;
-                if (!WallPoser.Measure(anim, out BodyDims body, out string problem)) return "refused: " + problem;
+                if (!WallPoser.Measure(anim, out BodyDims body, out string problem, MeasureAt)) return "refused: " + problem;
                 // Height: as high as the wall allows up to the preferred knee height (config, in shin lengths), down to kneeling.
                 var prm = Params();
                 float kneeMin = WallPose.MinKneeHeight(Model, body, prm);
@@ -345,6 +431,13 @@ namespace WallRestraint
                 c._rootRot = Quaternion.LookRotation(WallPlacer.U(spot.Frame.Normal), Vector3.up);
                 c._lockedPlayer = player.Pointer;
                 c._locked = true;
+                c._fmf = UsingFmf;
+                if (c._fmf)
+                {
+                    string started = Hub.Pose(c._pose);
+                    Plugin.Logger.LogInfo("[SFM-ACCEPT] pose: " + (started == null ? "FMF Pose holds her (rest pose " + (Hub.Body.HasRest ? "read" : "not read: her animation") + ")" : "FMF Pose refused (" + started + "), the wall restraint's own poser"));
+                    if (started != null) c._fmf = false;
+                }
                 c.Machine.RequestLock();
                 return text;
             }
@@ -385,6 +478,8 @@ namespace WallRestraint
             var c = Instance;
             if (c == null) return "no controller";
             c._locked = false;
+            if (c._fmf) Hub.Unpose(c._pose);
+            c._fmf = false;
             WallPoser.ForgetDrawn();
             c.Machine.Reset();
             c._rig?.SetVisible(false);
@@ -406,7 +501,7 @@ namespace WallRestraint
             var player = PlayerController.Instance;
             if (Instance == null || player == null || player.Pca == null || player.Pca.Animator == null) return PlaceSpot.No("not ready");
             var anim = player.Pca.Animator;
-            if (!WallPoser.Measure(anim, out BodyDims body, out string problem)) return PlaceSpot.No(problem);
+            if (!WallPoser.Measure(anim, out BodyDims body, out string problem, MeasureAt)) return PlaceSpot.No(problem);
             var prm = Params();
             float kneeMin = WallPose.MinKneeHeight(Model, body, prm);
             float kneeMax = Math.Max(kneeMin, MaxKneeShins * body.Shin);
@@ -432,7 +527,7 @@ namespace WallRestraint
             var c = Instance;
             var anim = PlayerController.Instance?.Pca?.Animator;
             if (c == null || anim == null) return;
-            if (!WallPoser.Measure(anim, out BodyDims body, out string problem))
+            if (!WallPoser.Measure(anim, out BodyDims body, out string problem, MeasureAt))
             {
                 Plugin.Logger.LogWarning("placed wall restraint not shown: " + problem);
                 return;
@@ -556,6 +651,7 @@ namespace WallRestraint
                     return;
                 }
                 player.transform.SetPositionAndRotation(_rootAt, _rootRot);
+                if (_fmf) return; // FMF Pose holds her (PoseUpdate)
                 if ((Plugin.DebugDisable.Value & 1) == 0)
                 {
                     WallPoser.UseDrawnLengths(player.Pca.Animator, (Plugin.DebugDisable.Value & 2) == 0);

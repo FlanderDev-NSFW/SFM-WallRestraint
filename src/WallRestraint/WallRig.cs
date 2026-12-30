@@ -23,6 +23,9 @@ namespace WallRestraint
 
         public bool Built => _root != null;
 
+        /// <summary>The restraint's root object (FMF Pose checks its meshes against her skin).</summary>
+        public Transform Root => _root == null ? null : _root.transform;
+
         /// <summary>The model point a group hangs on. Side 0 = model y &lt; 0 = her left, 1 = her right, 2 = centre.</summary>
         private NVector3 Anchor(PartKind kind, int side) => kind switch
         {

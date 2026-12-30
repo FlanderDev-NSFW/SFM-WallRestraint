@@ -12,11 +12,14 @@ namespace WallRestraint
     /// </summary>
     internal static class WallPoser
     {
-        /// <summary>Lengths straight from the bones (pose independent); limb radii and back depth estimated from them.</summary>
-        public static bool Measure(Animator anim, out BodyDims b, out string problem)
+        /// <summary>Lengths straight from the bones (pose independent); limb radii and back depth estimated from them.
+        /// <paramref name="at"/>: where a bone is (null: where it is now; FMF Pose's <c>Hub.Body.RestPoint</c>: where her rest
+        /// pose puts it, so the spine's line and the shoulders do not depend on what she was doing).</summary>
+        public static bool Measure(Animator anim, out BodyDims b, out string problem, Func<Transform, Vector3> at = null)
         {
             b = default;
             problem = null;
+            Vector3 P(Transform t) => at != null ? at(t) : t.position;
             Transform B(HumanBodyBones bone) => anim.GetBoneTransform(bone);
             Transform hips = B(HumanBodyBones.Hips), neck = B(HumanBodyBones.Neck);
             Transform ulL = B(HumanBodyBones.LeftUpperLeg), ulR = B(HumanBodyBones.RightUpperLeg);
@@ -31,14 +34,14 @@ namespace WallRestraint
                 problem = "her skeleton is missing a bone";
                 return false;
             }
-            float D(Transform a, Transform c) => Vector3.Distance(a.position, c.position);
+            float D(Transform a, Transform c) => Vector3.Distance(P(a), P(c));
             b.Spine = D(hips, neck);
             b.HipHalf = D(ulL, ulR) / 2f;
-            b.HipDrop = Vector3.Distance(hips.position, (ulL.position + ulR.position) / 2f);
+            b.HipDrop = Vector3.Distance(P(hips), (P(ulL) + P(ulR)) / 2f);
             b.Thigh = (D(ulL, llL) + D(ulR, llR)) / 2f;
             b.Shin = (D(llL, ftL) + D(llR, ftR)) / 2f;
             b.ShoulderHalf = D(uaL, uaR) / 2f;
-            b.ShoulderDrop = Vector3.Distance(neck.position, (uaL.position + uaR.position) / 2f) * 0.5f;
+            b.ShoulderDrop = Vector3.Distance(P(neck), (P(uaL) + P(uaR)) / 2f) * 0.5f;
             b.UpperArm = (D(uaL, laL) + D(uaR, laR)) / 2f;
             b.Forearm = (D(laL, hdL) + D(laR, hdR)) / 2f;
             // Estimates until the limbs are measured from the mesh (ratios of the 1.5 m character of the first save).

@@ -26,6 +26,17 @@ neck, arms or legs (the yoke, the spreader bar, the game's handcuffs).
 roots in the DontDestroyOnLoad scene, outside her hierarchy, and were measured as part of the wall: every wall was refused as "not flat"
 while one was worn (`DepthProbe.SampleWithout` now hides that whole scene; placed objects are in the stage's scene and still count).
 
+**2.1.0 (RestraintHub 2.8, FMF Pose):** FMF Pose holds her (`Pose.UseFmf`, default true; the 2.0 poser when off or when FMF
+refuses). Her lengths are measured from her rest pose (`Hub.Body.RestPoint`; also when placing). The request: `Reference = Rest`;
+the torso from the layout (hips, hip line, the neck; the chest pushed out by `ArchBulge` at 55 % up the spine; the head up the
+spine tipped 0.35 out of the wall); legs as point goals at the feet bent towards the knees, `Collide` off (the feet are inside the
+tubes); arms in `UpdateArms` from where her shoulders really are: the upper arm straight down beside her, leaning out of the wall
+just enough to pass through its cuff's middle, the forearm hanging down - all `BendFreedomDeg = 0`, `End = Keep`. Obstacles: the
+floor and the wall planes; only the hands turn (`MaxSwivelDeg = 0`). The cuffs still follow the posed bones in `onPreCull`.
+
+**Status 2.1.0:** usable, L3 (see Verification); FMF Pose's arm cuffs sit a little deeper than the 2.0 poser's (Known limits);
+the 2.0 poser is kept behind `Pose.UseFmf`.
+
 **Status 2.0.0:** usable. Face a flat wall (within `Reach`), place **Wall Restraint** from the hub's panel (`U`, Placeables), walk
 to it and press **F**; hold **F** to struggle free (`Unlock.SuccessChance`, default: the first attempt). Refusals are shown in the game's message bar ("Can't use the wall restraint here: ..."). Being restrained is not saved:
 a load starts free. While restrained, walking, running, crouching, peeing, pose skills and everything that needs her hands
@@ -70,6 +81,7 @@ and fences work now: a 1.64 m concrete fence takes her with the knees at 0.8 m.
 | Pose.ThighLean | 20 | thighs lean out of the wall (degrees) |
 | Pose.ArchBulge | 0.04 | how far the rest pushes her chest out (m) |
 | Model.MetalShade | 0.3 | brightness of the metal parts |
+| Pose.UseFmf | true | FMF Pose holds her (2.1); off = the 2.0 poser; applies at the next lock |
 | Debug.Disable | 0 | bit 1 = do not pose the body; bit 2 = aim with the LateUpdate bone lengths (negative control for the leg fix) |
 
 ## Diagnostics (bridge, session started with `--allow-invoke`)
@@ -120,11 +132,22 @@ and fences work now: a 1.64 m concrete fence takes her with the knees at 0.8 m.
   there; V held -> free; kept through save + restart + load, used again after the load ("knees at 0.786 m ... wall allows
   0.786..0.806" from the saved data); picked up from the panel. Not re-tested in 2.0: + / - on a placed one, missions.
 
+- L3 2.1.0 (2026-12-30, FMF 1.1 / RestraintHub 2.8, workspace copy, new game, Apartment living-room wall `Cube (2)`: her
+  position set to (-2.6, 0, 0) with AgentProbe, `FaceNearestWall`, `LockHere`; AgentProbe `pose clip '^WallRestraint'`): lock
+  "ok on 'Cube (2)' ... knees at 0.923 m (preferred 0.926, wall allows 0.763..1.153)", "pose: FMF Pose holds her (rest pose
+  read)". Body parts into each other: none (the 2.0 poser: none). Into her skin, FMF / 2.0 poser: arm cuffs 2.6 / 1.7-1.9 cm,
+  the shins into the tube mouths 3.0 / 2.0-2.1 (the leather lining 3.0 / 2.9-3.0), collar 2.0 / 2.0, back rest 0.0 / 0.4.
+  FMF: misses 0 (arms 0.5 cm: the hands turned 35 deg off the wall), torso miss 0.4 cm, hip flexion -66 (the layout's).
+  Screenshots from the side and three-quarter front: the same pose; FMF's head faces out of the wall, the 2.0 poser kept the
+  animation's head turn.
+
 ## Panel and lock code
 The panel, the placed restraints and the + / - and F routing are RestraintHub's (2.0); UI helpers (`SfmKit.Game.GameUi`) and the
 lock rules (`SfmKit.Pure.LockMachine`) are shared in `src/SfmKit`.
 
 ## Known limits / next
+- FMF Pose (2.1): the arm cuffs go 2.6 cm into her upper arms against 1.7-1.9 with the 2.0 poser (the cuffs stay upright and
+  their size is the 7.5 % estimate; FMF measures her arms - fitting the cuff to `Hub.Body.Radius` is the next step).
 - Limb radii are estimates (7-15 % of bone lengths; the neck's ratio checked against the Yoke's neck ring on the same body). Measuring them from a bake while she stands failed (other leg, torso and hair
   in the cuts); measuring in the held pose (limbs apart) is the next try - `SfmKit.Pure.LimbGirth` is ready for it.
 - Through glass walls the shins and feet behind the wall are visible (nothing hides them).

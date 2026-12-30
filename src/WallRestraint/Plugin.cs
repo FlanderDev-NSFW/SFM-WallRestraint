@@ -11,12 +11,13 @@ using WallRestraint.Logic;
 namespace WallRestraint
 {
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
-    [BepInDependency(Hub.Guid, "^2.0.0")] // RestraintHub 2: a placeable (the panel, U; F at it), PutOn / TakeOff and height for missions
+    [BepInDependency(Hub.Guid, "^2.8.0")] // RestraintHub 2: a placeable (the panel, U; F at it), PutOn / TakeOff and height for missions;
+                                          // 2.8 (FMF 1.1): FMF Pose
     public sealed class Plugin : BasePlugin
     {
         public const string PluginGuid = "FlanderDev.SFM.WallRestraint";
         public const string PluginName = "WallRestraint";
-        public const string PluginVersion = "2.0.1";
+        public const string PluginVersion = "2.1.0";
         private const string ModelResource = "WallRestraint.assets.wallrestraint.wrm";
 
         internal static ManualLogSource Logger;
@@ -26,6 +27,7 @@ namespace WallRestraint
         internal static Placeable Device;
         public static ConfigEntry<float> Reach, MetalShade, KneeHeight, StepCm, ThighLean, ArchBulge, TubeClearanceCm, ClearanceCm, KneeOutside, TubeLift;
         public static ConfigEntry<int> DebugDisable;
+        public static ConfigEntry<bool> UseFmf;
         public static ConfigEntry<string> RingLabel;
         public static ConfigEntry<float> AttemptSeconds, SuccessChance;
 
@@ -50,6 +52,10 @@ namespace WallRestraint
                 "How far the thighs lean out of the wall (degrees from vertical).", new AcceptableValueRange<float>(0f, 60f)));
             ArchBulge = Config.Bind("Pose", "ArchBulge", 0.04f, new ConfigDescription(
                 "How far the back rest pushes her chest out (m).", new AcceptableValueRange<float>(0f, 0.15f)));
+            UseFmf = Config.Bind("Pose", "UseFmf", true,
+                "Pose her with FMF Pose (FMF 1.1): from her rest pose, so the pose is the same whatever she was doing before, her hands " +
+                "turned clear of her legs, the floor and the wall. Off: the wall restraint's own poser (2.0). Applies the next time she is " +
+                "locked.");
             DebugDisable = Config.Bind("Debug", "Disable", 0, "Bit mask for tests: 1 = do not pose the body; 2 = aim with the LateUpdate bone lengths (not the drawn ones).");
             KneeOutside = Config.Bind("Pose", "KneeOutside", 1.3f, new ConfigDescription(
                 "How far her knee joint is outside the leg tube's mouth, in knee radii (more = the tube sits further down the shin, " +
