@@ -312,7 +312,8 @@ namespace WallRestraint
                     if (anim != null && (Plugin.DebugDisable.Value & 1) == 0)
                     {
                         if (!_fmf) WallPoser.RecordDrawn(anim);
-                        WallPoser.Follow(anim, _spot.Frame, _layout, PoseParams.Default.CuffOnArm);
+                        // while FMF eases her onto the wall the restraints wait where the layout put them
+                        if (!_fmf || (_pose.Report?.Blend ?? 1f) >= 1f) WallPoser.Follow(anim, _spot.Frame, _layout, PoseParams.Default.CuffOnArm);
                         _rig.Place(_spot.Frame, _layout);
                     }
                 }

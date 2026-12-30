@@ -32,7 +32,8 @@ the torso from the layout (hips, hip line, the neck; the chest pushed out by `Ar
 spine tipped 0.35 out of the wall); legs as point goals at the feet bent towards the knees, `Collide` off (the feet are inside the
 tubes); arms in `UpdateArms` from where her shoulders really are: the upper arm straight down beside her, leaning out of the wall
 just enough to pass through its cuff's middle, the forearm hanging down - all `BendFreedomDeg = 0`, `End = Keep`. Obstacles: the
-floor and the wall planes; only the hands turn (`MaxSwivelDeg = 0`). The cuffs still follow the posed bones in `onPreCull`.
+floor and the wall planes; only the hands turn (`MaxSwivelDeg = 0`). The cuffs still follow the posed bones in `onPreCull`, once FMF has eased her onto the wall (`Report.Blend` = 1; before, they
+wait where the layout put them).
 
 **Status 2.1.0:** usable, L3 (see Verification); FMF Pose's arm cuffs sit a little deeper than the 2.0 poser's (Known limits);
 the 2.0 poser is kept behind `Pose.UseFmf`.
